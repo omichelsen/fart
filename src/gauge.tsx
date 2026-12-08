@@ -1,9 +1,13 @@
 /** The speed gauge — an SVG arc like speedtest.net's car gauge — and
  * the big button that starts a test. The whole gauge is the button.
  *
- * Scale: logarithmic, so a 5 Mbps connection and a 500 Mbps one are
- * both readable on the same dial. The needle angle is a pure
- * function (gaugeAngle) so the mapping is unit-testable.
+ * Scale: the tick values (0, 5, 10, 50, 100, 250, 500, 750, 1k) are
+ * spaced evenly around the dial, 30° apart, and the needle angle
+ * interpolates linearly between neighbouring ticks — so the needle
+ * always points exactly at its label. A pure log scale bunched the
+ * high ticks together (500/750/1k within ~24°) and the low ones
+ * behind the centre number. The mapping is a pure function
+ * (gaugeAngle) so it stays unit-testable.
  */
 
 import { h } from 'preact'
@@ -15,15 +19,23 @@ export const GAUGE_MAX_MBPS = 1000
 export const ARC_START = 150
 export const ARC_SWEEP = 240
 
-/** Needle angle for a throughput on the log scale, in degrees. */
+/** Tick marks on the dial, evenly spaced around the arc. */
+export const GAUGE_TICKS = [0, 5, 10, 50, 100, 250, 500, 750, 1000]
+
+/** Needle angle for a throughput, in degrees: linear interpolation
+ * between neighbouring evenly-spaced ticks. */
 export function gaugeAngle(mbps: number, max = GAUGE_MAX_MBPS): number {
 	const clamped = Math.max(0, Math.min(mbps, max))
-	const fraction = Math.log10(1 + clamped) / Math.log10(1 + max)
-	return ARC_START + fraction * ARC_SWEEP
+	const step = ARC_SWEEP / (GAUGE_TICKS.length - 1)
+	for (let i = 0; i < GAUGE_TICKS.length - 1; i++) {
+		const lo = GAUGE_TICKS[i]
+		const hi = GAUGE_TICKS[i + 1]
+		if (clamped <= hi) {
+			return ARC_START + (i + (clamped - lo) / (hi - lo)) * step
+		}
+	}
+	return ARC_START + ARC_SWEEP
 }
-
-/** Tick marks on the dial, at log-scale positions like speedtest.net. */
-export const GAUGE_TICKS = [0, 5, 10, 50, 100, 250, 500, 750, 1000]
 
 export function gaugeTickLabel(value: number): string {
 	return value >= 1000 ? '1k' : String(value)
@@ -120,7 +132,7 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 					fill="none"
 				/>
 				{GAUGE_TICKS.map((tick) => {
-					const pos = polar(cx, cy, radius - 38, gaugeAngle(tick))
+					const pos = polar(cx, cy, radius - 32, gaugeAngle(tick))
 					const passed = valueMbps !== null && tick <= valueMbps
 					return (
 						<text

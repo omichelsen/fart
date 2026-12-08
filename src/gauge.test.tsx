@@ -15,9 +15,16 @@ describe('gaugeAngle', () => {
 		expect(gaugeAngle(5000)).toBeCloseTo(ARC_START + ARC_SWEEP)
 	})
 
-	it('puts 100 Mbps past the halfway mark on the log scale', () => {
-		// log10(101)/log10(1001) ≈ 0.668 of the sweep.
-		expect(gaugeAngle(100)).toBeGreaterThan(ARC_START + ARC_SWEEP / 2)
+	it('puts each tick 30° apart, evenly around the dial', () => {
+		// 100 Mbps is the 5th tick (index 4 of 8 steps) — exactly halfway.
+		expect(gaugeAngle(100)).toBeCloseTo(ARC_START + ARC_SWEEP / 2)
+		expect(gaugeAngle(50)).toBeCloseTo(ARC_START + 3 * (ARC_SWEEP / 8))
+		expect(gaugeAngle(250)).toBeCloseTo(ARC_START + 5 * (ARC_SWEEP / 8))
+	})
+
+	it('interpolates between neighbouring ticks', () => {
+		// 75 Mbps sits halfway between the 50 and 100 ticks.
+		expect(gaugeAngle(75)).toBeCloseTo(ARC_START + 3.5 * (ARC_SWEEP / 8))
 	})
 })
 
