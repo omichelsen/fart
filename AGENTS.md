@@ -55,9 +55,12 @@ working rules live here.
   when the result panel pushes it past the viewport on short
   screens instead of clipping.
 - Page 1 keeps the gauge vertically centred: a flex spacer above
-  it and the note/results/button zone below it share the leftover
+  it and the results/button zone below it share the leftover
   space equally, so the gauge sits at the page's midpoint (the
   History button still pins to the bottom of the lower zone).
+  Only the spacer may shrink below its share — with results
+  showing on a short screen the gauge rides above centre instead
+  of the lower zone collapsing under its content.
 
 ## History
 

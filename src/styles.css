@@ -80,12 +80,20 @@ body {
 }
 
 /* Page 1 keeps the gauge vertically centred: a spacer above it and
- * the note/results/button zone below it share the leftover space
- * equally, so the gauge sits at the page's midpoint. The zone below
- * is top-aligned and the History button still pins to its bottom. */
+ * the results/button zone below it share the leftover space equally,
+ * so the gauge sits at the page's midpoint. Only the spacer may
+ * shrink below its share (min-height: 0) — when the result panel
+ * needs the room, the spacer gives up space first and the gauge
+ * rides above centre, instead of the lower zone collapsing under
+ * its own content and colliding with the page bottom. The zone
+ * below is top-aligned and the History button still pins to its
+ * bottom. */
 .gauge-spacer,
 .gauge-below {
 	flex: 1 1 0;
+}
+
+.gauge-spacer {
 	min-height: 0;
 }
 
