@@ -53,6 +53,10 @@ working rules live here.
   `min-height: 100%`, not `height: 100%` — the gauge page grows
   when the result panel pushes it past the viewport on short
   screens instead of clipping.
+- Page 1 keeps the gauge vertically centred: a flex spacer above
+  it and the note/results/button zone below it share the leftover
+  space equally, so the gauge sits at the page's midpoint (the
+  History button still pins to the bottom of the lower zone).
 
 ## History
 

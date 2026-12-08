@@ -79,6 +79,24 @@ body {
 	padding: 24px 20px 48px;
 }
 
+/* Page 1 keeps the gauge vertically centred: a spacer above it and
+ * the note/results/button zone below it share the leftover space
+ * equally, so the gauge sits at the page's midpoint. The zone below
+ * is top-aligned and the History button still pins to its bottom. */
+.gauge-spacer,
+.gauge-below {
+	flex: 1 1 0;
+	min-height: 0;
+}
+
+.gauge-below {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 20px;
+	width: 100%;
+}
+
 .pager-next {
 	margin-top: auto;
 }

@@ -226,6 +226,7 @@ export function App() {
 				onPointerCancel={onPagerPointerEnd}
 			>
 				<section class="pager-page pager-page-1" aria-label="Speed test">
+					<div class="gauge-spacer" aria-hidden="true" />
 					<Gauge
 						valueMbps={result ? result.downloadMbps : liveMbps}
 						phase={phase}
@@ -233,52 +234,56 @@ export function App() {
 						onStart={consented ? startTest : acknowledgeAndStart}
 					/>
 
-					<p class="consent-note">
-						M-Lab publishes every test result with your IP address as open data
-						{!consented && ' — tap the gauge to acknowledge that and start'}.
-					</p>
-
-					{error && (
-						<p class="error" role="alert">
-							{error}
+					<div class="gauge-below">
+						<p class="consent-note">
+							M-Lab publishes every test result with your IP address as open
+							data
+							{!consented && ' — tap the gauge to acknowledge that and start'}.
 						</p>
-					)}
 
-					{result && (
-						<section class="results" aria-label="Test result">
-							<div class="metric">
-								<div class="value">
-									{formatMbps(result.downloadMbps)} <small>Mbps</small>
-								</div>
-								<div class="label">Download</div>
-							</div>
-							<div class="metric">
-								<div class="value">
-									{formatMbps(result.uploadMbps)} <small>Mbps</small>
-								</div>
-								<div class="label">Upload</div>
-							</div>
-							<div class="metric">
-								<div class="value">{formatMs(result.latencyMs)}</div>
-								<div class="label">Latency</div>
-							</div>
-							<p class="result-meta">
-								{result.locationLabel}
-								{result.locationKind === 'server' && ' (nearest server)'} ·{' '}
-								{result.engine === 'ndt7'
-									? 'measured with M-Lab NDT7'
-									: 'measured with Cloudflare (M-Lab fallback)'}
+						{error && (
+							<p class="error" role="alert">
+								{error}
 							</p>
-						</section>
-					)}
+						)}
 
-					<button
-						type="button"
-						class="button button-ghost pager-next"
-						onClick={() => goToPage(1)}
-					>
-						History ↓
-					</button>
+						{result && (
+							<section class="results" aria-label="Test result">
+								<div class="metric">
+									<div class="value">
+										{formatMbps(result.downloadMbps)} <small>Mbps</small>
+									</div>
+									<div class="label">Download</div>
+								</div>
+								<div class="metric">
+									<div class="value">
+										{formatMbps(result.uploadMbps)} <small>Mbps</small>
+									</div>
+									<div class="label">Upload</div>
+								</div>
+								<div class="metric">
+									<div class="value">{formatMs(result.latencyMs)}</div>
+									<div class="label">Latency</div>
+								</div>
+								<p class="result-meta">
+									{result.locationLabel}
+									{result.locationKind === 'server' &&
+										' (nearest server)'} ·{' '}
+									{result.engine === 'ndt7'
+										? 'measured with M-Lab NDT7'
+										: 'measured with Cloudflare (M-Lab fallback)'}
+								</p>
+							</section>
+						)}
+
+						<button
+							type="button"
+							class="button button-ghost pager-next"
+							onClick={() => goToPage(1)}
+						>
+							History ↓
+						</button>
+					</div>
 				</section>
 
 				<section class="pager-page pager-page-2 history" aria-label="History">
