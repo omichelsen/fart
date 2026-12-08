@@ -41,13 +41,82 @@ body {
 }
 
 .app {
-	max-width: 560px;
-	margin: 0 auto;
-	padding: 24px 20px 48px;
+	height: 100dvh;
+	overflow: hidden;
+}
+
+/* Two-page snap pager, the Banetid pattern: the pager owns the
+ * viewport and snaps between pages (mandatory snap + stop-always is
+ * the swipe resistance — a half-hearted swipe snaps back, a full
+ * one lands on the next page, and overscroll-behavior keeps the
+ * swipe from escaping past either end). Pages are min-height 100%,
+ * not height 100% like Banetid: the gauge page grows when the
+ * result panel pushes it past the viewport on short screens. */
+.pager {
+	height: 100%;
+	overflow-y: auto;
+	scroll-snap-type: y mandatory;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	-webkit-overflow-scrolling: touch;
+	touch-action: pan-y;
+}
+
+.pager::-webkit-scrollbar {
+	display: none;
+}
+
+.pager-page {
+	min-height: 100%;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 20px;
+	max-width: 560px;
+	margin: 0 auto;
+	padding: 24px 20px 48px;
+}
+
+.pager-next {
+	margin-top: auto;
+}
+
+.pager-dots {
+	position: fixed;
+	left: 50%;
+	transform: translateX(-50%);
+	bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+	display: flex;
+	gap: 4px;
+	z-index: 1;
+}
+
+.pager-dot {
+	width: 24px;
+	height: 24px;
+	border: none;
+	background: none;
+	padding: 0;
+	cursor: pointer;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.pager-dot::after {
+	content: '';
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--muted);
+	opacity: 0.55;
+}
+
+.pager-dot.active::after {
+	background: var(--accent);
+	opacity: 1;
 }
 
 .gauge-button {

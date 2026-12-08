@@ -176,3 +176,43 @@ describe('clear history confirmation', () => {
 		expect(clearHistory).not.toHaveBeenCalled()
 	})
 })
+
+describe('history pager', () => {
+	it('renders two pages with dots, and dots and buttons jump between them', async () => {
+		const { container } = render(<App />)
+		const pager = container.querySelector('.pager') as HTMLElement
+		expect(container.querySelectorAll('.pager-page')).toHaveLength(2)
+		Object.defineProperty(pager, 'clientHeight', {
+			value: 800,
+			configurable: true,
+		})
+		pager.scrollTo = vi.fn()
+		fireEvent.click(screen.getByRole('button', { name: 'History page' }))
+		expect(pager.scrollTo).toHaveBeenCalledWith({
+			top: 800,
+			behavior: 'smooth',
+		})
+		fireEvent.click(screen.getByRole('button', { name: 'History ↓' }))
+		expect(pager.scrollTo).toHaveBeenCalledTimes(2)
+	})
+
+	it('marks the history dot active after scrolling to page 2', async () => {
+		const { container } = render(<App />)
+		const pager = container.querySelector('.pager') as HTMLElement
+		Object.defineProperty(pager, 'clientHeight', {
+			value: 800,
+			configurable: true,
+		})
+		Object.defineProperty(pager, 'scrollTop', {
+			value: 800,
+			configurable: true,
+		})
+		fireEvent.scroll(pager)
+		expect(
+			screen.getByRole('button', { name: 'History page' })
+		).toHaveAttribute('aria-current', 'true')
+		expect(
+			screen.getByRole('button', { name: 'Speed test page' })
+		).toHaveAttribute('aria-current', 'false')
+	})
+})

@@ -36,6 +36,24 @@ working rules live here.
 - NOT in scope: Ookla (Speedtest Custom, $5,000/yr) and LibreSpeed
   (no public server network).
 
+## Layout — two-page snap pager (Banetid pattern)
+
+- Page 1 is the gauge, page 2 is history. The pager is a scroll
+  container with `scroll-snap-type: y mandatory`,
+  `scroll-snap-stop: always` and `overscroll-behavior: contain` —
+  that snap is the swipe resistance, copied from Banetid's in-race
+  pager (`LapTimer.tsx` / `styles.css` in `omichelsen/banetid`):
+  a half-hearted swipe snaps back, a full one lands on the next
+  page. Dots + a "History ↓" / "↑ Back to test" button jump
+  between pages; the active page is derived from the scroll
+  position (`src/pager.ts`, pure and unit-tested). Touch scrolls
+  natively; a mouse drag scrolls the pager directly (dragging from
+  a button still taps it).
+- One deliberate deviation from Banetid: pages are
+  `min-height: 100%`, not `height: 100%` — the gauge page grows
+  when the result panel pushes it past the viewport on short
+  screens instead of clipping.
+
 ## History
 
 - IndexedDB (`fart` db, `runs` store), plain API, no wrapper
