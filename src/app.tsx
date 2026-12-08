@@ -1,0 +1,216 @@
+import { h } from 'preact'
+import { useCallback, useEffect, useState } from 'preact/hooks'
+import { hasConsented, setConsented as persistConsent } from './consent'
+import { formatMbps, formatMs, formatRunDate } from './format'
+import { Gauge } from './gauge'
+import {
+	clearHistory,
+	groupRuns,
+	listRuns,
+	saveRun,
+	type RunRecord,
+} from './history'
+import { getPosition } from './location'
+import {
+	runSpeedTest,
+	type SpeedResult,
+	type TestPhase,
+	type TestProgress,
+} from './speedtest'
+
+export function App() {
+	const [consented, setConsented] = useState(hasConsented)
+	const [running, setRunning] = useState(false)
+	const [phase, setPhase] = useState<TestPhase | null>(null)
+	const [liveMbps, setLiveMbps] = useState<number | null>(null)
+	const [result, setResult] = useState<SpeedResult | null>(null)
+	const [error, setError] = useState<string | null>(null)
+	const [runs, setRuns] = useState<RunRecord[]>([])
+	const [historyFailed, setHistoryFailed] = useState(false)
+
+	useEffect(() => {
+		listRuns()
+			.then(setRuns)
+			.catch(() => setHistoryFailed(true))
+	}, [])
+
+	const startTest = useCallback(async () => {
+		if (running) {
+			return
+		}
+		setRunning(true)
+		setError(null)
+		setResult(null)
+		setLiveMbps(null)
+		setPhase('locating')
+		try {
+			// GPS is optional and never blocks: a 5 s timeout or a
+			// denial just means Locate picks a server by IP instead.
+			const coords = await getPosition()
+			const onProgress = (progress: TestProgress) => {
+				setPhase(progress.phase)
+				setLiveMbps(progress.currentMbps)
+			}
+			const testResult = await runSpeedTest(coords, onProgress)
+			setResult(testResult)
+			setLiveMbps(testResult.downloadMbps)
+			try {
+				const record = await saveRun(testResult)
+				setRuns((previous) => [record, ...previous])
+			} catch {
+				setHistoryFailed(true)
+			}
+		} catch (err) {
+			setError(
+				err instanceof Error
+					? err.message
+					: 'The test failed. Check your connection and try again.'
+			)
+		} finally {
+			setRunning(false)
+			setPhase(null)
+		}
+	}, [running])
+
+	const acknowledgeAndStart = useCallback(() => {
+		persistConsent()
+		setConsented(true)
+		void startTest()
+	}, [startTest])
+
+	const handleClearHistory = useCallback(async () => {
+		try {
+			await clearHistory()
+			setRuns([])
+		} catch {
+			setHistoryFailed(true)
+		}
+	}, [])
+
+	const groups = groupRuns(runs)
+
+	return (
+		<main class="app">
+			<header class="app-header">
+				<h1>Fart</h1>
+				<p>Internet speed test — Danish for speed. No login, no account.</p>
+			</header>
+
+			<Gauge
+				valueMbps={result ? result.downloadMbps : liveMbps}
+				phase={phase}
+				running={running}
+				onStart={consented ? startTest : acknowledgeAndStart}
+			/>
+
+			{!consented && !running && (
+				<section class="consent" aria-label="Privacy notice">
+					<p>
+						M-Lab publishes every test result with your IP address as open data.
+						Tap below to acknowledge that and run your first test — you only
+						need to do this once.
+					</p>
+					<button type="button" class="button" onClick={acknowledgeAndStart}>
+						I understand — run the test
+					</button>
+				</section>
+			)}
+
+			{error && (
+				<p class="error" role="alert">
+					{error}
+				</p>
+			)}
+
+			{result && (
+				<section class="results" aria-label="Test result">
+					<div class="metric">
+						<div class="value">
+							{formatMbps(result.downloadMbps)} <small>Mbps</small>
+						</div>
+						<div class="label">Download</div>
+					</div>
+					<div class="metric">
+						<div class="value">
+							{formatMbps(result.uploadMbps)} <small>Mbps</small>
+						</div>
+						<div class="label">Upload</div>
+					</div>
+					<div class="metric">
+						<div class="value">{formatMs(result.latencyMs)}</div>
+						<div class="label">Latency</div>
+					</div>
+					<p class="result-meta">
+						{result.serverLabel} ·{' '}
+						{result.engine === 'ndt7'
+							? 'measured with M-Lab NDT7'
+							: 'measured with Cloudflare (M-Lab fallback)'}
+					</p>
+				</section>
+			)}
+
+			<p class="caveat">
+				NDT7 uses a single connection, so on gigabit it can read lower than
+				multi-connection tests. The number is still a fair comparison run to
+				run.
+			</p>
+
+			<section class="history" aria-label="History">
+				<h2>History</h2>
+				<p class="history-note">
+					Stored only on this device, grouped by nearest test server city.
+				</p>
+				{historyFailed && (
+					<p class="error" role="alert">
+						History could not be loaded on this device.
+					</p>
+				)}
+				{groups.length === 0 && !historyFailed && (
+					<p class="history-empty">
+						No tests yet — your runs will show up here.
+					</p>
+				)}
+				{groups.map((group) => (
+					<article class="history-group" key={group.locationLabel}>
+						<h3>{group.locationLabel}</h3>
+						<p class="history-stats">
+							<span>
+								Peak ↓{' '}
+								<strong>{formatMbps(group.peakDownloadMbps)} Mbps</strong>
+							</span>
+							<span>
+								Peak ↑ <strong>{formatMbps(group.peakUploadMbps)} Mbps</strong>
+							</span>
+							<span>
+								Avg ↓ <strong>{formatMbps(group.avgDownloadMbps)} Mbps</strong>
+							</span>
+							<span>
+								Avg ↑ <strong>{formatMbps(group.avgUploadMbps)} Mbps</strong>
+							</span>
+						</p>
+						<ul>
+							{group.runs.map((run) => (
+								<li key={run.id}>
+									<span class="run-date">{formatRunDate(run.date)}</span>
+									<span class="run-speeds">
+										↓ {formatMbps(run.downloadMbps)} · ↑{' '}
+										{formatMbps(run.uploadMbps)} Mbps
+									</span>
+								</li>
+							))}
+						</ul>
+					</article>
+				))}
+				{runs.length > 0 && (
+					<button
+						type="button"
+						class="button button-ghost history-clear"
+						onClick={handleClearHistory}
+					>
+						Clear history
+					</button>
+				)}
+			</section>
+		</main>
+	)
+}

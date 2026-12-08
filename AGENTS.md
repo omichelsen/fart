@@ -1,0 +1,73 @@
+# Fart — agent notes
+
+No-login PWA internet speed test. Project intro is in `README.md`;
+working rules live here.
+
+## Branches and deploys
+
+- All work lands directly on `next`. Nothing merges to `master`
+  without Ole's explicit word — `master` is production, a merge is
+  a deploy. Vercel project `fart`, production branch `master`.
+- Vercel, not Netlify (Ole is done with Netlify rate limits).
+
+## Measurement
+
+- Primary: M-Lab NDT7 via the official `@m-lab/ndt7` client. The
+  app does its own Locate call (GPS coords when available, else IP)
+  and caches the result for 5 minutes — the standard Locate
+  endpoint is rate-limited (429s). The chosen server's hostname is
+  passed as `config.server` so the library skips its own Locate.
+- The library runs download/upload in classic web workers loaded
+  by URL (`new Worker(filename)`), so the worker scripts
+  (`ndt7-download-worker.js`, `ndt7-upload-worker.js`) are copied
+  out of the installed package to the site root by
+  `vite-plugin-static-copy` and passed as
+  `config.downloadworkerfile` / `uploadworkerfile`. Do not bundle
+  them as modules — the library needs them as plain files.
+- Throughput prefers the server-side AppInfo measurement, falls
+  back to client MeanClientMbps. Latency is the smallest server
+  TCPInfo MinRTT (microseconds).
+- `config.userAcceptedDataPolicy` must be true — the app shows the
+  M-Lab open-data notice and waits for acknowledgement before the
+  first test (persisted in localStorage).
+- Fallback: Cloudflare `speed.cloudflare.com/__down` / `__up`,
+  undocumented and can change — plan B only, and results are
+  labelled with the engine that ran them.
+- NOT in scope: Ookla (Speedtest Custom, $5,000/yr) and LibreSpeed
+  (no public server network).
+
+## History
+
+- IndexedDB (`fart` db, `runs` store), plain API, no wrapper
+  dependency — one object store, a handful of calls. Grouping by
+  location and peak/average stats are pure functions in
+  `src/history.ts` so they are testable without a database.
+- Location label is the nearest test server's city (from Locate,
+  or the Cloudflare datacenter code). That is what history groups
+  by; the UI says so. Geolocation permission is optional and never
+  blocks a test.
+
+## Stack — aligned with Ole's other projects
+
+- Vite 8, Preact 11 (`react`/`react-dom` aliased to preact/compat),
+  pnpm 12, TypeScript 7. Tests: vitest 5 (same setup as Kuranz:
+  `globals: true`, a node project for unit tests and a jsdom
+  project for component tests, v8 coverage). Component tests use
+  @testing-library/preact (the Preact adapter) — NOT
+  @testing-library/react. Test behaviour and logic, not
+  implementation details. Tests must never hit live M-Lab or
+  Cloudflare — stub fetch and the ndt7 client.
+- Linting is Ole's shared `eslint-config-omichelsen`, wired as a
+  flat config in `eslint.config.mjs`. `pnpm lint` runs it, and
+  `pnpm test` runs it first via `pretest`.
+- When bumping versions, check the CURRENT latest release tags and
+  pin those — never copy major versions from memory. Conventional
+  commit messages; one commit per significant area of change on
+  `next`.
+- Dark mode only — no light mode.
+
+## Commands
+
+`pnpm install`, `pnpm start` (:8080), `pnpm test` (vitest; lint
+runs first via `pretest`, typecheck is a separate `pnpm
+typecheck`), `pnpm build` (output in `dist/`).
