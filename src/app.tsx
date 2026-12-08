@@ -272,12 +272,6 @@ export function App() {
 						</section>
 					)}
 
-					<p class="caveat">
-						NDT7 uses a single connection, so on gigabit it can read lower than
-						multi-connection tests. The number is still a fair comparison run to
-						run.
-					</p>
-
 					<button
 						type="button"
 						class="button button-ghost pager-next"
