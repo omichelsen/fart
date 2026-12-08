@@ -98,18 +98,10 @@ export function App() {
 				onStart={consented ? startTest : acknowledgeAndStart}
 			/>
 
-			{!consented && !running && (
-				<section class="consent" aria-label="Privacy notice">
-					<p>
-						M-Lab publishes every test result with your IP address as open data.
-						Tap below to acknowledge that and run your first test — you only
-						need to do this once.
-					</p>
-					<button type="button" class="button" onClick={acknowledgeAndStart}>
-						I understand — run the test
-					</button>
-				</section>
-			)}
+			<p class="consent-note">
+				M-Lab publishes every test result with your IP address as open data
+				{!consented && ' — tap the gauge to acknowledge that and start'}.
+			</p>
 
 			{error && (
 				<p class="error" role="alert">
