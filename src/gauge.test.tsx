@@ -57,4 +57,48 @@ describe('Gauge', () => {
 		)
 		expect(screen.getByText('Tap to start')).toBeInTheDocument()
 	})
+
+	it('shows tick numbers around the dial, 1k at the top end', () => {
+		const { container } = render(
+			<Gauge valueMbps={null} phase={null} running={false} onStart={() => {}} />
+		)
+		for (const label of [
+			'0',
+			'5',
+			'10',
+			'50',
+			'100',
+			'250',
+			'500',
+			'750',
+			'1k',
+		]) {
+			expect(container.textContent).toContain(label)
+		}
+	})
+
+	it('colours the arc with a different gradient for upload than for download', () => {
+		const { container: downContainer } = render(
+			<Gauge
+				valueMbps={42.3}
+				phase="download"
+				running={true}
+				onStart={() => {}}
+			/>
+		)
+		expect(
+			downContainer.querySelector('.gauge-value')?.getAttribute('stroke')
+		).toBe('url(#gauge-gradient-download)')
+		const { container: upContainer } = render(
+			<Gauge
+				valueMbps={42.3}
+				phase="upload"
+				running={true}
+				onStart={() => {}}
+			/>
+		)
+		expect(
+			upContainer.querySelector('.gauge-value')?.getAttribute('stroke')
+		).toBe('url(#gauge-gradient-upload)')
+	})
 })

@@ -149,10 +149,21 @@ body {
 	stroke-linecap: round;
 }
 
+/* The value arc's colour comes from its stroke attribute (a gradient
+ * URL, download or upload) — CSS must not set stroke here, or it
+ * would override the attribute. */
 .gauge-value {
-	stroke: var(--accent);
 	stroke-width: 14;
 	stroke-linecap: round;
+}
+
+.gauge-tick {
+	fill: var(--muted);
+	font-size: 15px;
+}
+
+.gauge-tick-passed {
+	fill: var(--text);
 }
 
 .gauge-needle {

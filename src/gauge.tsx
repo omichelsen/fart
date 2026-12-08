@@ -22,6 +22,13 @@ export function gaugeAngle(mbps: number, max = GAUGE_MAX_MBPS): number {
 	return ARC_START + fraction * ARC_SWEEP
 }
 
+/** Tick marks on the dial, at log-scale positions like speedtest.net. */
+export const GAUGE_TICKS = [0, 5, 10, 50, 100, 250, 500, 750, 1000]
+
+export function gaugeTickLabel(value: number): string {
+	return value >= 1000 ? '1k' : String(value)
+}
+
 function polar(cx: number, cy: number, radius: number, angleDeg: number) {
 	const angle = (angleDeg * Math.PI) / 180
 	return { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) }
@@ -81,15 +88,62 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 						: `Speed gauge, ${shownValue} megabits per second`
 				}
 			>
+				<defs>
+					<linearGradient
+						id="gauge-gradient-download"
+						gradientUnits="userSpaceOnUse"
+						x1="56"
+						y1="220"
+						x2="264"
+						y2="220"
+					>
+						<stop offset="0%" stop-color="#38bdf8" />
+						<stop offset="50%" stop-color="#2dd4bf" />
+						<stop offset="100%" stop-color="#4ade80" />
+					</linearGradient>
+					<linearGradient
+						id="gauge-gradient-upload"
+						gradientUnits="userSpaceOnUse"
+						x1="56"
+						y1="220"
+						x2="264"
+						y2="220"
+					>
+						<stop offset="0%" stop-color="#f59e0b" />
+						<stop offset="50%" stop-color="#f97316" />
+						<stop offset="100%" stop-color="#ef4444" />
+					</linearGradient>
+				</defs>
 				<path
 					d={arcPath(cx, cy, radius, ARC_START, ARC_START + ARC_SWEEP)}
 					class="gauge-track"
 					fill="none"
 				/>
+				{GAUGE_TICKS.map((tick) => {
+					const pos = polar(cx, cy, radius - 38, gaugeAngle(tick))
+					const passed = valueMbps !== null && tick <= valueMbps
+					return (
+						<text
+							key={tick}
+							x={pos.x}
+							y={pos.y}
+							text-anchor="middle"
+							dominant-baseline="central"
+							class={passed ? 'gauge-tick gauge-tick-passed' : 'gauge-tick'}
+						>
+							{gaugeTickLabel(tick)}
+						</text>
+					)
+				})}
 				{valueMbps !== null && (
 					<path
 						d={arcPath(cx, cy, radius, ARC_START, angle)}
 						class="gauge-value"
+						stroke={
+							phase === 'upload'
+								? 'url(#gauge-gradient-upload)'
+								: 'url(#gauge-gradient-download)'
+						}
 						fill="none"
 					/>
 				)}
