@@ -7,7 +7,6 @@ import {
 } from '@testing-library/preact'
 import { h } from 'preact'
 import { App } from './app'
-import { hasConsented } from './consent'
 import { getPosition } from './location'
 import { reverseGeocode } from './geocode'
 import { clearHistory, listRuns, type RunRecord } from './history'
@@ -52,26 +51,14 @@ beforeEach(() => {
 	vi.clearAllMocks()
 })
 
-describe('consent note', () => {
-	it('shows a one-line note and no disclaimer box or button', () => {
+describe('starting a test', () => {
+	it('shows no disclaimer; tapping the gauge starts the test', async () => {
 		render(<App />)
-		expect(
-			screen.getByText(/M-Lab publishes every test result/i)
-		).toBeInTheDocument()
-		expect(screen.queryByRole('button', { name: /understand/i })).toBeNull()
-		expect(screen.queryByLabelText(/privacy notice/i)).toBeNull()
-	})
-
-	it('tapping the gauge acknowledges and starts the test', async () => {
-		expect(hasConsented()).toBe(false)
-		render(<App />)
+		expect(screen.queryByText(/M-Lab publishes/i)).toBeNull()
 		fireEvent.click(screen.getByRole('button', { name: /start speed test/i }))
 		await waitFor(() => {
 			expect(screen.getByText('Download')).toBeInTheDocument()
 		})
-		expect(hasConsented()).toBe(true)
-		// The "tap the gauge" hint is gone once acknowledged.
-		expect(screen.queryByText(/tap the gauge to acknowledge/i)).toBeNull()
 	})
 })
 

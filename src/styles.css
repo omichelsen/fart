@@ -254,17 +254,6 @@ body {
 	line-height: 1.5;
 }
 
-/* One-line M-Lab open-data note under the gauge — no box, no button.
- * Tapping the gauge is the acknowledgement (see consent.ts). */
-.consent-note {
-	width: 100%;
-	text-align: center;
-	color: var(--muted);
-	font-size: 0.85rem;
-	line-height: 1.4;
-	margin: 0;
-}
-
 .error {
 	background: #2a1416;
 	color: var(--danger);

@@ -1,6 +1,5 @@
 import { h } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
-import { hasConsented, setConsented as persistConsent } from './consent'
 import { formatMbps, formatMs, formatRunDate } from './format'
 import { Gauge } from './gauge'
 import { reverseGeocode } from './geocode'
@@ -21,7 +20,6 @@ import {
 } from './speedtest'
 
 export function App() {
-	const [consented, setConsented] = useState(hasConsented)
 	const [running, setRunning] = useState(false)
 	const [phase, setPhase] = useState<TestPhase | null>(null)
 	const [liveMbps, setLiveMbps] = useState<number | null>(null)
@@ -115,12 +113,6 @@ export function App() {
 			setPhase(null)
 		}
 	}, [running])
-
-	const acknowledgeAndStart = useCallback(() => {
-		persistConsent()
-		setConsented(true)
-		void startTest()
-	}, [startTest])
 
 	const handleClearHistory = useCallback(async () => {
 		if (!clearArmed) {
@@ -231,16 +223,10 @@ export function App() {
 						valueMbps={result ? result.downloadMbps : liveMbps}
 						phase={phase}
 						running={running}
-						onStart={consented ? startTest : acknowledgeAndStart}
+						onStart={startTest}
 					/>
 
 					<div class="gauge-below">
-						<p class="consent-note">
-							M-Lab publishes every test result with your IP address as open
-							data
-							{!consented && ' — tap the gauge to acknowledge that and start'}.
-						</p>
-
 						{error && (
 							<p class="error" role="alert">
 								{error}

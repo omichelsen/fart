@@ -27,9 +27,10 @@ working rules live here.
 - Throughput prefers the server-side AppInfo measurement, falls
   back to client MeanClientMbps. Latency is the smallest server
   TCPInfo MinRTT (microseconds).
-- `config.userAcceptedDataPolicy` must be true — the app shows the
-  M-Lab open-data notice and waits for acknowledgement before the
-  first test (persisted in localStorage).
+- `config.userAcceptedDataPolicy` must be true for the library to
+  run. There is no on-screen disclaimer — Ole removed it 2026-12-08
+  (personal app; he knows M-Lab publishes results with the client
+  IP as open data).
 - Fallback: Cloudflare `speed.cloudflare.com/__down` / `__up`,
   undocumented and can change — plan B only, and results are
   labelled with the engine that ran them.
