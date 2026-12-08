@@ -11,6 +11,7 @@
  */
 
 import { h } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { formatMbps } from './format'
 import type { TestPhase } from './speedtest'
 
@@ -59,6 +60,18 @@ function arcPath(
 	return `M ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y}`
 }
 
+/** One frame of needle smoothing: exponential approach to the
+ * target, so irregular measurement samples become a smooth sweep
+ * instead of a jagged jump per sample. Frame-rate independent. */
+export function smoothStep(
+	current: number,
+	target: number,
+	dtMs: number,
+	tauMs = 250
+): number {
+	return current + (target - current) * (1 - Math.exp(-dtMs / tauMs))
+}
+
 const PHASE_LABEL: Record<TestPhase, string> = {
 	locating: 'Finding a server…',
 	download: 'Download',
@@ -76,9 +89,69 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 	const cx = 160
 	const cy = 160
 	const radius = 120
-	const angle = valueMbps === null ? ARC_START : gaugeAngle(valueMbps)
+
+	// The needle (and arc, number, tick highlighting) shows a smoothed
+	// value that eases toward each measurement sample, so the sweep
+	// is smooth even though samples arrive irregularly.
+	const [displayed, setDisplayed] = useState<number | null>(valueMbps)
+	const displayedRef = useRef(displayed)
+	const targetRef = useRef(valueMbps)
+	const rafRef = useRef<number | null>(null)
+
+	useEffect(() => {
+		targetRef.current = valueMbps
+		if (valueMbps === null) {
+			displayedRef.current = null
+			setDisplayed(null)
+			return
+		}
+		const reducedMotion =
+			typeof window.matchMedia === 'function' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		if (reducedMotion) {
+			displayedRef.current = valueMbps
+			setDisplayed(valueMbps)
+			return
+		}
+		if (displayedRef.current === null) {
+			displayedRef.current = 0
+			setDisplayed(0)
+		}
+		if (rafRef.current !== null) return
+		let last = performance.now()
+		const tick = (now: number) => {
+			const dt = now - last
+			last = now
+			const target = targetRef.current
+			const current = displayedRef.current
+			if (target === null || current === null) {
+				rafRef.current = null
+				return
+			}
+			const next = smoothStep(current, target, dt)
+			if (Math.abs(target - next) < 0.05) {
+				displayedRef.current = target
+				setDisplayed(target)
+				rafRef.current = null
+				return
+			}
+			displayedRef.current = next
+			setDisplayed(next)
+			rafRef.current = requestAnimationFrame(tick)
+		}
+		rafRef.current = requestAnimationFrame(tick)
+	}, [valueMbps])
+
+	useEffect(
+		() => () => {
+			if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
+		},
+		[]
+	)
+
+	const angle = displayed === null ? ARC_START : gaugeAngle(displayed)
 	const needle = polar(cx, cy, radius - 28, angle)
-	const shownValue = valueMbps === null ? '—' : formatMbps(valueMbps)
+	const shownValue = displayed === null ? '—' : formatMbps(displayed)
 
 	return (
 		<button
@@ -97,7 +170,7 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 				aria-label={
 					valueMbps === null
 						? 'Speed gauge, no test yet'
-						: `Speed gauge, ${shownValue} megabits per second`
+						: `Speed gauge, ${formatMbps(valueMbps)} megabits per second`
 				}
 			>
 				<defs>
@@ -133,7 +206,7 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 				/>
 				{GAUGE_TICKS.map((tick) => {
 					const pos = polar(cx, cy, radius - 32, gaugeAngle(tick))
-					const passed = valueMbps !== null && tick <= valueMbps
+					const passed = displayed !== null && tick <= displayed
 					return (
 						<text
 							key={tick}
@@ -147,7 +220,7 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 						</text>
 					)
 				})}
-				{valueMbps !== null && (
+				{displayed !== null && (
 					<path
 						d={arcPath(cx, cy, radius, ARC_START, angle)}
 						class="gauge-value"

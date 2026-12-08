@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact'
 import { h } from 'preact'
-import { ARC_START, ARC_SWEEP, Gauge, gaugeAngle } from './gauge'
+import { ARC_START, ARC_SWEEP, Gauge, gaugeAngle, smoothStep } from './gauge'
 
 describe('gaugeAngle', () => {
 	it('starts at the arc start for 0 Mbps', () => {
@@ -107,5 +107,27 @@ describe('Gauge', () => {
 		expect(
 			upContainer.querySelector('.gauge-value')?.getAttribute('stroke')
 		).toBe('url(#gauge-gradient-upload)')
+	})
+})
+
+describe('smoothStep', () => {
+	it('moves toward the target without overshooting', () => {
+		const next = smoothStep(0, 100, 16)
+		expect(next).toBeGreaterThan(0)
+		expect(next).toBeLessThan(100)
+	})
+
+	it('moves further with a longer frame', () => {
+		expect(smoothStep(0, 100, 100)).toBeGreaterThan(smoothStep(0, 100, 16))
+	})
+
+	it('does not move when no time passes', () => {
+		expect(smoothStep(42, 100, 0)).toBe(42)
+	})
+
+	it('also eases downward', () => {
+		const next = smoothStep(100, 20, 16)
+		expect(next).toBeLessThan(100)
+		expect(next).toBeGreaterThan(20)
 	})
 })
