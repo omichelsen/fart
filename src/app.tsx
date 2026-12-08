@@ -294,11 +294,6 @@ export function App() {
 					>
 						↑ Back to test
 					</button>
-					<h2>History</h2>
-					<p class="history-note">
-						Stored only on this device, grouped by location — your city when GPS
-						was on, otherwise the nearest test server.
-					</p>
 					{historyFailed && (
 						<p class="error" role="alert">
 							History could not be loaded on this device.

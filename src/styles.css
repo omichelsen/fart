@@ -302,12 +302,6 @@ body {
 	margin: 8px 0 4px;
 }
 
-.history-note {
-	color: var(--muted);
-	font-size: 0.85rem;
-	margin: 0 0 12px;
-}
-
 .history-group {
 	background: var(--surface);
 	border-radius: var(--radius);
