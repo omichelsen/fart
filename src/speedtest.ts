@@ -3,12 +3,22 @@
  * NDT7 (official @m-lab/ndt7 client, 0.1.5): the library discovers a
  * server through M-Lab Locate and runs a ~10 s download test followed
  * by a ~10 s upload test over WebSocket, in web workers. We do the
- * Locate call ourselves so we can (a) pass GPS coordinates, (b) cache
- * the result for a few minutes — the standard Locate endpoint is
- * rate-limited and answers 429s when hammered — and (c) learn the
- * server's city for the history location label. With a cached server
- * we pass its hostname as `config.server`, which makes the library
- * skip its own Locate call.
+ * Locate call ourselves so we can (a) pass GPS coordinates and
+ * (b) learn the server's city for the history location label, then
+ * pass the hostname as `config.server` so the library skips its own
+ * Locate call.
+ *
+ * The catch: Locate's URLs carry an `access_token` query parameter
+ * and M-Lab's servers reject connections without it. Passing only
+ * the hostname makes the library build tokenless URLs, every NDT7
+ * connection is refused, and the app silently falls back to
+ * Cloudflare (that was the bug until 2026-12-08). So the query
+ * parameters from Locate's download URL go through `config.metadata`
+ * — the library puts metadata on the measurement URLs as the query
+ * string, which reconstructs Locate's URL. The token lives ~60 s,
+ * so Locate is called fresh for every test run; caching it (as an
+ * earlier version did, to dodge Locate rate-limiting) hands out
+ * expired tokens.
  *
  * Throughput is taken from the server-side measurement
  * (AppInfo.NumBytes / ElapsedTime) when present; the client-side
@@ -65,7 +75,6 @@ export interface SpeedTestDeps {
 }
 
 const LOCATE_URL = 'https://locate.measurementlab.net/v2/nearest/ndt/ndt7'
-const LOCATE_TTL_MS = 5 * 60 * 1000
 const CLIENT_NAME = 'fart'
 const CLIENT_VERSION = '0.1.0'
 
@@ -73,13 +82,9 @@ interface LocatedServer {
 	hostname: string
 	city: string
 	country: string
-}
-
-let locateCache: { at: number; server: LocatedServer } | null = null
-
-/** Test-only: drop the cached Locate result. */
-export function clearLocateCache(): void {
-	locateCache = null
+	/** Query parameters from Locate's download URL — the access_token
+	 * the server requires, plus index/locate_version/metro_rank. */
+	queryParams: Record<string, string>
 }
 
 interface LocateResponse {
@@ -94,10 +99,6 @@ async function discoverServer(
 	fetchImpl: typeof fetch,
 	coords: Coordinates | null
 ): Promise<LocatedServer> {
-	const now = Date.now()
-	if (locateCache && now - locateCache.at < LOCATE_TTL_MS) {
-		return locateCache.server
-	}
 	const url = new URL(LOCATE_URL)
 	url.searchParams.set('client_name', CLIENT_NAME)
 	url.searchParams.set('client_version', CLIENT_VERSION)
@@ -115,13 +116,13 @@ async function discoverServer(
 	if (!first || !downloadUrl) {
 		throw new Error('M-Lab Locate returned no server')
 	}
-	const server: LocatedServer = {
-		hostname: new URL(downloadUrl).hostname,
+	const parsed = new URL(downloadUrl)
+	return {
+		hostname: parsed.hostname,
 		city: first.location?.city ?? 'Unknown',
 		country: first.location?.country ?? '',
+		queryParams: Object.fromEntries(parsed.searchParams),
 	}
-	locateCache = { at: now, server }
-	return server
 }
 
 /** Throughput, per source — the two sides disagree on units, and that
@@ -353,7 +354,15 @@ async function runNdt7(
 	const returnCode = await client.test(
 		{
 			server: server.hostname,
-			metadata: { client_name: CLIENT_NAME, client_version: CLIENT_VERSION },
+			// The Locate query parameters (access_token above all) ride
+			// along as metadata — the library puts metadata on the
+			// measurement URLs, and the server rejects tokenless
+			// connections. See the header comment.
+			metadata: {
+				client_name: CLIENT_NAME,
+				client_version: CLIENT_VERSION,
+				...server.queryParams,
+			},
 			userAcceptedDataPolicy: true,
 			downloadworkerfile: '/ndt7-download-worker.js',
 			uploadworkerfile: '/ndt7-upload-worker.js',

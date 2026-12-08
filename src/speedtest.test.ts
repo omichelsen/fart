@@ -1,4 +1,4 @@
-import { clearLocateCache, runSpeedTest, type SpeedResult } from './speedtest'
+import { runSpeedTest, type SpeedResult } from './speedtest'
 
 const LOCATE_BODY = {
 	results: [
@@ -6,8 +6,10 @@ const LOCATE_BODY = {
 			machine: 'ndt-sea01',
 			location: { city: 'Seattle', country: 'US' },
 			urls: {
-				'wss:///ndt/v7/download': 'wss://ndt-sea01.example:443/ndt/v7/download',
-				'wss:///ndt/v7/upload': 'wss://ndt-sea01.example:443/ndt/v7/upload',
+				'wss:///ndt/v7/download':
+					'wss://ndt-sea01.example:443/ndt/v7/download?access_token=test-token&index=0&locate_version=v2&metro_rank=0',
+				'wss:///ndt/v7/upload':
+					'wss://ndt-sea01.example:443/ndt/v7/upload?access_token=test-token&index=0&locate_version=v2&metro_rank=0',
 			},
 		},
 	],
@@ -95,7 +97,6 @@ function clientOnlyClient() {
 const noopProgress = () => {}
 
 beforeEach(() => {
-	clearLocateCache()
 	vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
 
@@ -119,11 +120,14 @@ describe('runSpeedTest with NDT7', () => {
 		expect(result.latencyMs).toBeCloseTo(12)
 		expect(result.locationLabel).toBe('Seattle, US')
 		expect(result.serverLabel).toContain('ndt-sea01.example')
-		// The cached server hostname is passed through, with the data
-		// policy accepted, so the library skips its own Locate call.
+		// The server hostname is passed through, with the data policy
+		// accepted, so the library skips its own Locate call. The
+		// access_token from Locate's URL must ride along in metadata —
+		// M-Lab servers reject tokenless connections.
 		const config = client.test.mock.calls[0][0] as Record<string, unknown>
 		expect(config.server).toBe('ndt-sea01.example')
 		expect(config.userAcceptedDataPolicy).toBe(true)
+		expect(config.metadata).toMatchObject({ access_token: 'test-token' })
 	})
 
 	it('falls back to client-side throughput when the server reports none', async () => {
@@ -138,7 +142,7 @@ describe('runSpeedTest with NDT7', () => {
 		expect(result.uploadMbps).toBe(11)
 	})
 
-	it('caches the Locate result between runs', async () => {
+	it('calls Locate fresh for every run — its access_token lives ~60 s', async () => {
 		const fetchImpl = vi.fn(async () =>
 			locateResponse()
 		) as unknown as FetchStub
@@ -148,7 +152,7 @@ describe('runSpeedTest with NDT7', () => {
 		}
 		await runSpeedTest(null, noopProgress, deps)
 		await runSpeedTest(null, noopProgress, deps)
-		expect(fetchImpl).toHaveBeenCalledTimes(1)
+		expect(fetchImpl).toHaveBeenCalledTimes(2)
 	})
 
 	it('passes GPS coordinates to Locate when available', async () => {

@@ -13,10 +13,15 @@ working rules live here.
 ## Measurement
 
 - Primary: M-Lab NDT7 via the official `@m-lab/ndt7` client. The
-  app does its own Locate call (GPS coords when available, else IP)
-  and caches the result for 5 minutes — the standard Locate
-  endpoint is rate-limited (429s). The chosen server's hostname is
-  passed as `config.server` so the library skips its own Locate.
+  app does its own Locate call (GPS coords when available, else IP),
+  fresh for every test run, and passes the chosen server's hostname
+  as `config.server` so the library skips its own Locate. Locate's
+  URLs carry an `access_token` the server requires (it lives ~60 s,
+  hence no caching); the query parameters from Locate's download
+  URL go through `config.metadata`, which the library puts on the
+  measurement URLs. Passing only the hostname builds tokenless
+  URLs, every connection is refused, and the app silently falls
+  back to Cloudflare — that was the bug until 2026-12-08.
 - The library runs download/upload in classic web workers loaded
   by URL (`new Worker(filename)`), so the worker scripts
   (`ndt7-download-worker.js`, `ndt7-upload-worker.js`) are copied
