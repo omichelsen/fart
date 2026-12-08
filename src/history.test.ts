@@ -9,6 +9,7 @@ function run(overrides: Partial<RunRecord> & { date: string }): RunRecord {
 		latencyMs: 12,
 		serverLabel: 'M-Lab Seattle, US (ndt.example)',
 		locationLabel: 'Seattle, US',
+		locationKind: 'server',
 		engine: 'ndt7',
 		date: '2026-12-08T10:00:00.000Z',
 		...overrides,

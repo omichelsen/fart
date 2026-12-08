@@ -41,6 +41,10 @@ export interface SpeedResult {
 	latencyMs: number | null
 	serverLabel: string
 	locationLabel: string
+	/** 'device' = reverse-geocoded from the device GPS (see geocode.ts);
+	 * 'server' = the nearest test server's city — the fallback, shown
+	 * honestly as such in the UI. */
+	locationKind: 'device' | 'server'
 	engine: Engine
 	date: string
 }
@@ -375,6 +379,7 @@ async function runNdt7(
 		latencyMs: minRttUs === null ? null : minRttUs / 1000,
 		serverLabel: `M-Lab ${locationLabel} (${server.hostname})`,
 		locationLabel,
+		locationKind: 'server',
 		engine: 'ndt7',
 		date: new Date().toISOString(),
 	}
@@ -560,6 +565,7 @@ async function runCloudflare(
 		latencyMs,
 		serverLabel: locationLabel,
 		locationLabel,
+		locationKind: 'server',
 		engine: 'cloudflare',
 		date: new Date().toISOString(),
 	}

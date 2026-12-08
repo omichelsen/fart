@@ -42,10 +42,16 @@ working rules live here.
   dependency — one object store, a handful of calls. Grouping by
   location and peak/average stats are pure functions in
   `src/history.ts` so they are testable without a database.
-- Location label is the nearest test server's city (from Locate,
-  or the Cloudflare datacenter code). That is what history groups
-  by; the UI says so. Geolocation permission is optional and never
-  blocks a test.
+- Location label is the device's city when GPS was on: the GPS
+  coordinates are reverse-geocoded via Nominatim (no key, one
+  request per run, cached per ~1 km, 5 s timeout, best-effort —
+  see `src/geocode.ts`) and history groups by that city, so home
+  (Mercer Island) and work (Bellevue) stay apart even though both
+  hit the same Seattle-area server. Without GPS, or when the lookup
+  fails, the label falls back to the nearest test server's city
+  (from Locate) or the Cloudflare datacenter code, and the UI says
+  so ("nearest server"). Geolocation permission is optional and
+  never blocks a test.
 
 ## Stack — aligned with Ole's other projects
 

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks'
 import { hasConsented, setConsented as persistConsent } from './consent'
 import { formatMbps, formatMs, formatRunDate } from './format'
 import { Gauge } from './gauge'
+import { reverseGeocode } from './geocode'
 import {
 	clearHistory,
 	groupRuns,
@@ -47,11 +48,22 @@ export function App() {
 			// GPS is optional and never blocks: a 5 s timeout or a
 			// denial just means Locate picks a server by IP instead.
 			const coords = await getPosition()
+			// The city lookup runs in parallel with the ~20 s test and
+			// never delays it: by the time the test finishes it has
+			// either resolved or timed out (5 s, see geocode.ts).
+			const deviceLabelPromise = coords
+				? reverseGeocode(coords)
+				: Promise.resolve(null)
 			const onProgress = (progress: TestProgress) => {
 				setPhase(progress.phase)
 				setLiveMbps(progress.currentMbps)
 			}
 			const testResult = await runSpeedTest(coords, onProgress)
+			const deviceLabel = await deviceLabelPromise
+			if (deviceLabel) {
+				testResult.locationLabel = deviceLabel
+				testResult.locationKind = 'device'
+			}
 			setResult(testResult)
 			setLiveMbps(testResult.downloadMbps)
 			try {
@@ -128,7 +140,8 @@ export function App() {
 						<div class="label">Latency</div>
 					</div>
 					<p class="result-meta">
-						{result.serverLabel} ·{' '}
+						{result.locationLabel}
+						{result.locationKind === 'server' && ' (nearest server)'} ·{' '}
 						{result.engine === 'ndt7'
 							? 'measured with M-Lab NDT7'
 							: 'measured with Cloudflare (M-Lab fallback)'}
@@ -145,7 +158,8 @@ export function App() {
 			<section class="history" aria-label="History">
 				<h2>History</h2>
 				<p class="history-note">
-					Stored only on this device, grouped by nearest test server city.
+					Stored only on this device, grouped by location — your city when GPS
+					was on, otherwise the nearest test server.
 				</p>
 				{historyFailed && (
 					<p class="error" role="alert">
