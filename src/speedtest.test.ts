@@ -23,10 +23,12 @@ function locateResponse() {
 	}
 }
 
-/** A fake ndt7 client that reports server-side measurements. */
+/** A fake ndt7 client that reports server-side measurements.
+ * Server AppInfo ElapsedTime is in microseconds (M-Lab spec), so a
+ * 10 s measurement at `mbps` carries NumBytes = mbps*1e6*10/8. */
 function serverMeasurementClient(downloadMbps: number, uploadMbps: number) {
 	const serverData = (mbps: number) => ({
-		AppInfo: { NumBytes: (mbps * 1e6 * 10) / 8, ElapsedTime: 10 },
+		AppInfo: { NumBytes: (mbps * 1e6 * 10) / 8, ElapsedTime: 10_000_000 },
 		TCPInfo: { MinRTT: 12000 },
 	})
 	return {
@@ -161,10 +163,167 @@ describe('runSpeedTest with NDT7', () => {
 		expect(url).toContain('latitude=47.6')
 		expect(url).toContain('longitude=-122.3')
 	})
+
+	it('streams live download speed that moves up and down during the test', async () => {
+		const fetchImpl = vi.fn(async () =>
+			locateResponse()
+		) as unknown as FetchStub
+		// Server samples (cumulative bytes, elapsed µs): 12.5 MB @ 2 s,
+		// 50 MB @ 4 s, 62.5 MB @ 6 s — interval speeds 50, 150, 50 Mbps.
+		const sample = (bytes: number, elapsedUs: number) => ({
+			AppInfo: { NumBytes: bytes, ElapsedTime: elapsedUs },
+			TCPInfo: { MinRTT: 12000 },
+		})
+		const progress: number[] = []
+		const onProgress = (p: { phase: string; currentMbps: number | null }) => {
+			if (p.phase === 'download' && p.currentMbps !== null) {
+				progress.push(p.currentMbps)
+			}
+		}
+		const client = {
+			test: vi.fn(
+				async (
+					_config: unknown,
+					callbacks: Record<string, (e: never) => void>
+				) => {
+					callbacks.downloadMeasurement({
+						Source: 'server',
+						Data: sample(12_500_000, 2_000_000),
+					})
+					callbacks.downloadMeasurement({
+						Source: 'server',
+						Data: sample(50_000_000, 4_000_000),
+					})
+					callbacks.downloadMeasurement({
+						Source: 'server',
+						Data: sample(62_500_000, 6_000_000),
+					})
+					callbacks.downloadComplete({
+						LastServerMeasurement: sample(125_000_000, 10_000_000),
+					})
+					callbacks.uploadMeasurement({
+						Source: 'server',
+						Data: sample(31_250_000, 10_000_000),
+					})
+					callbacks.uploadComplete({
+						LastServerMeasurement: sample(31_250_000, 10_000_000),
+					})
+					return 0
+				}
+			),
+		}
+		const result = await runSpeedTest(null, onProgress, {
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+			ndt7Client: client as never,
+		})
+		expect(progress).toHaveLength(3)
+		expect(progress[0]).toBeCloseTo(50)
+		expect(progress[1]).toBeCloseTo(150)
+		expect(progress[2]).toBeCloseTo(50)
+		// Final values are the cumulative averages, not the last interval.
+		expect(result.downloadMbps).toBeCloseTo(100)
+		expect(result.uploadMbps).toBeCloseTo(25)
+	})
+
+	it('reads server ElapsedTime as microseconds, not seconds', async () => {
+		const fetchImpl = vi.fn(async () =>
+			locateResponse()
+		) as unknown as FetchStub
+		// 100 Mbps for 10 s = 125 MB; ElapsedTime 10_000_000 µs.
+		const client = serverMeasurementClient(100, 25)
+		const result = await runSpeedTest(null, noopProgress, {
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+			ndt7Client: client as never,
+		})
+		expect(result.downloadMbps).toBeCloseTo(100)
+		expect(result.uploadMbps).toBeCloseTo(25)
+	})
 })
 
 describe('runSpeedTest Cloudflare fallback', () => {
-	it('measures with Cloudflare when NDT7 fails', async () => {
+	it('streams live progress and measures with Cloudflare when NDT7 fails', async () => {
+		let clock = 0
+		const now = () => {
+			clock += 500
+			return clock
+		}
+		/** A streaming body that yields the given chunk sizes in order. */
+		const streamingBody = (sizes: number[]) => {
+			let index = 0
+			return {
+				getReader: () => ({
+					read: async () => {
+						if (index >= sizes.length) {
+							return { done: true, value: undefined }
+						}
+						return {
+							done: false,
+							value: new Uint8Array(sizes[index++]),
+						}
+					},
+				}),
+			}
+		}
+		const fetchImpl = vi.fn(async (url: string) => {
+			if (url.includes('locate.measurementlab.net')) {
+				return locateResponse()
+			}
+			if (url.includes('/cdn-cgi/trace')) {
+				return { ok: true, text: async () => 'fl=1f\nloc=SFO\n' }
+			}
+			if (url.includes('__down?bytes=1000')) {
+				return { ok: true, arrayBuffer: async () => new ArrayBuffer(1000) }
+			}
+			if (url.includes('__down?bytes=25000000')) {
+				return {
+					ok: true,
+					body: streamingBody([2_000_000, 8_000_000, 5_000_000, 10_000_000]),
+					arrayBuffer: async () => new ArrayBuffer(25_000_000),
+				}
+			}
+			if (url.includes('__up')) {
+				return { ok: true, arrayBuffer: async () => new ArrayBuffer(0) }
+			}
+			throw new Error(`unexpected URL ${url}`)
+		}) as unknown as FetchStub
+		const failingClient = {
+			test: vi.fn(async () => {
+				throw new Error('websocket failed')
+			}),
+		}
+		const downloadProgress: number[] = []
+		const uploadProgress: number[] = []
+		const onProgress = (p: { phase: string; currentMbps: number | null }) => {
+			if (p.phase === 'download' && p.currentMbps !== null) {
+				downloadProgress.push(p.currentMbps)
+			}
+			if (p.phase === 'upload' && p.currentMbps !== null) {
+				uploadProgress.push(p.currentMbps)
+			}
+		}
+		const result = await runSpeedTest(null, onProgress, {
+			fetchImpl: fetchImpl as unknown as typeof fetch,
+			ndt7Client: failingClient as never,
+			now,
+		})
+		expect(result.engine).toBe('cloudflare')
+		// 25 MB in 2.5 s = 80 Mbps down; 10 MB in 2.5 s = 32 Mbps up.
+		expect(result.downloadMbps).toBeCloseTo(80)
+		expect(result.uploadMbps).toBeCloseTo(32)
+		expect(result.locationLabel).toBe('Cloudflare SFO')
+		// Live download speed reported per chunk, moving as chunks land:
+		// 2 MB/0.5 s, 10 MB/1 s, 15 MB/1.5 s, 25 MB/2 s.
+		expect(downloadProgress).toHaveLength(4)
+		expect(downloadProgress[0]).toBeCloseTo(32)
+		expect(downloadProgress[1]).toBeCloseTo(80)
+		expect(downloadProgress[3]).toBeCloseTo(100)
+		expect(new Set(downloadProgress).size).toBeGreaterThan(1)
+		// One live report per upload chunk.
+		expect(uploadProgress).toHaveLength(5)
+		expect(uploadProgress.every((v) => v > 0)).toBe(true)
+	})
+
+	it('still measures when the response cannot stream', async () => {
 		let clock = 0
 		const now = () => {
 			clock += 2000
@@ -196,15 +355,20 @@ describe('runSpeedTest Cloudflare fallback', () => {
 				throw new Error('websocket failed')
 			}),
 		}
-		const result = await runSpeedTest(null, noopProgress, {
+		const downloadProgress: number[] = []
+		const onProgress = (p: { phase: string; currentMbps: number | null }) => {
+			if (p.phase === 'download' && p.currentMbps !== null) {
+				downloadProgress.push(p.currentMbps)
+			}
+		}
+		const result = await runSpeedTest(null, onProgress, {
 			fetchImpl: fetchImpl as unknown as typeof fetch,
 			ndt7Client: failingClient as never,
 			now,
 		})
 		expect(result.engine).toBe('cloudflare')
-		// 25 MB in 2 s = 100 Mbps; 10 MB up in 2 s = 40 Mbps.
 		expect(result.downloadMbps).toBeCloseTo(100)
-		expect(result.uploadMbps).toBeCloseTo(40)
-		expect(result.locationLabel).toBe('Cloudflare SFO')
+		// No live download reports without a stream — only the final.
+		expect(downloadProgress).toHaveLength(0)
 	})
 })

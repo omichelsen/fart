@@ -12,7 +12,11 @@
  *
  * Throughput is taken from the server-side measurement
  * (AppInfo.NumBytes / ElapsedTime) when present; the client-side
- * MeanClientMbps is the fallback. Latency is the smallest server
+ * MeanClientMbps is the fallback. Units differ per source — the
+ * server's ElapsedTime is microseconds, the client's is seconds —
+ * see serverCumulativeMbps/clientCumulativeMbps. Live speed during a
+ * test is the bytes gained between consecutive samples, so the gauge
+ * moves up and down in real time. Latency is the smallest server
  * TCPInfo MinRTT seen (microseconds, per the ndt7 spec).
  *
  * Cloudflare fallback (undocumented public endpoints, plan B only):
@@ -116,7 +120,21 @@ async function discoverServer(
 	return server
 }
 
-function serverThroughputMbps(
+/** Throughput, per source — the two sides disagree on units, and that
+ * disagreement is what used to freeze the needle.
+ *
+ * Server measurements come from ndt-server: AppInfo.ElapsedTime is in
+ * microseconds (M-Lab spec / BigQuery schema: "the duration of the
+ * measurement as measured by the M-Lab server in microseconds"), so
+ * Mbps is bytes*8/elapsed — bits per microsecond is already
+ * megabits per second. The old code divided by 1e6 as well, which
+ * made every server-side value ~0 and, because the server value was
+ * preferred, masked the correct client measurements arriving 4x/s.
+ *
+ * The JS client's own measurements (from the download/upload workers)
+ * use ElapsedTime in seconds and report MeanClientMbps directly. */
+
+function serverCumulativeMbps(
 	data: Ndt7MeasurementData | undefined
 ): number | null {
 	const appInfo = data?.AppInfo
@@ -126,31 +144,123 @@ function serverThroughputMbps(
 		typeof appInfo.ElapsedTime === 'number' &&
 		appInfo.ElapsedTime > 0
 	) {
-		return (appInfo.NumBytes * 8) / appInfo.ElapsedTime / 1e6
+		return (appInfo.NumBytes * 8) / appInfo.ElapsedTime
 	}
 	return null
 }
 
-function clientThroughputMbps(
+function clientCumulativeMbps(
 	data: Ndt7MeasurementData | undefined
 ): number | null {
-	return typeof data?.MeanClientMbps === 'number' ? data.MeanClientMbps : null
+	if (typeof data?.MeanClientMbps === 'number') {
+		return data.MeanClientMbps
+	}
+	const appInfo = data?.AppInfo
+	if (
+		appInfo &&
+		typeof appInfo.NumBytes === 'number' &&
+		typeof appInfo.ElapsedTime === 'number' &&
+		appInfo.ElapsedTime > 0
+	) {
+		return (appInfo.NumBytes * 8) / appInfo.ElapsedTime / 1e6
+	}
+	if (
+		typeof data?.NumBytes === 'number' &&
+		typeof data?.ElapsedTime === 'number' &&
+		data.ElapsedTime > 0
+	) {
+		return (data.NumBytes * 8) / data.ElapsedTime / 1e6
+	}
+	return null
 }
 
-function bestThroughputMbps(
+function cumulativeMbps(
+	source: 'server' | 'client',
 	data: Ndt7MeasurementData | undefined
 ): number | null {
-	return serverThroughputMbps(data) ?? clientThroughputMbps(data)
+	return source === 'server'
+		? serverCumulativeMbps(data)
+		: clientCumulativeMbps(data)
+}
+
+interface ThroughputSample {
+	bytes: number
+	/** Elapsed time since the subtest started, microseconds. */
+	elapsedUs: number
+}
+
+function sampleFor(
+	source: 'server' | 'client',
+	data: Ndt7MeasurementData | undefined
+): ThroughputSample | null {
+	const appInfo = data?.AppInfo
+	if (
+		appInfo &&
+		typeof appInfo.NumBytes === 'number' &&
+		typeof appInfo.ElapsedTime === 'number' &&
+		appInfo.ElapsedTime > 0
+	) {
+		return {
+			bytes: appInfo.NumBytes,
+			elapsedUs:
+				source === 'server' ? appInfo.ElapsedTime : appInfo.ElapsedTime * 1e6,
+		}
+	}
+	if (
+		source === 'client' &&
+		typeof data?.NumBytes === 'number' &&
+		typeof data?.ElapsedTime === 'number' &&
+		data.ElapsedTime > 0
+	) {
+		return { bytes: data.NumBytes, elapsedUs: data.ElapsedTime * 1e6 }
+	}
+	return null
+}
+
+/** Live speed: bytes gained since the previous sample over the time
+ * between samples. This is real throughput over a real interval, so
+ * the needle moves up and down during the test instead of sitting on
+ * the running average. Falls back to the cumulative average for the
+ * first sample (or when a sample carries no byte counter). */
+function liveMbps(
+	source: 'server' | 'client',
+	data: Ndt7MeasurementData | undefined,
+	prev: ThroughputSample | null
+): { mbps: number; sample: ThroughputSample | null } | null {
+	const sample = sampleFor(source, data)
+	if (sample) {
+		if (
+			prev &&
+			sample.elapsedUs > prev.elapsedUs &&
+			sample.bytes > prev.bytes
+		) {
+			return {
+				mbps:
+					((sample.bytes - prev.bytes) * 8) /
+					(sample.elapsedUs - prev.elapsedUs),
+				sample,
+			}
+		}
+		return { mbps: (sample.bytes * 8) / sample.elapsedUs, sample }
+	}
+	const cumulative = cumulativeMbps(source, data)
+	return cumulative === null ? null : { mbps: cumulative, sample: null }
 }
 
 interface DirectionState {
 	server: Ndt7MeasurementData | undefined
 	client: Ndt7MeasurementData | undefined
 	lastLive: number | null
+	lastSample: ThroughputSample | null
 }
 
 function emptyDirection(): DirectionState {
-	return { server: undefined, client: undefined, lastLive: null }
+	return {
+		server: undefined,
+		client: undefined,
+		lastLive: null,
+		lastSample: null,
+	}
 }
 
 async function runNdt7(
@@ -189,9 +299,12 @@ async function runNdt7(
 			state.client = event.Data
 		}
 		noteRtt(event.Data)
-		const live = bestThroughputMbps(event.Data)
+		const live = liveMbps(event.Source, event.Data, state.lastSample)
 		if (live !== null) {
-			state.lastLive = live
+			state.lastLive = live.mbps
+			if (live.sample) {
+				state.lastSample = live.sample
+			}
 		}
 	}
 
@@ -213,8 +326,8 @@ async function runNdt7(
 			download.client = event.LastClientMeasurement ?? download.client
 			noteRtt(event.LastServerMeasurement)
 			downloadMbps =
-				bestThroughputMbps(event.LastServerMeasurement) ??
-				bestThroughputMbps(event.LastClientMeasurement) ??
+				cumulativeMbps('server', event.LastServerMeasurement) ??
+				cumulativeMbps('client', event.LastClientMeasurement) ??
 				download.lastLive
 		},
 		uploadMeasurement: (event) => {
@@ -245,10 +358,11 @@ async function runNdt7(
 	)
 	const finalDownload =
 		downloadMbps ??
-		bestThroughputMbps(download.server) ??
-		bestThroughputMbps(download.client)
+		cumulativeMbps('server', download.server) ??
+		cumulativeMbps('client', download.client)
 	const finalUpload =
-		bestThroughputMbps(upload.server) ?? bestThroughputMbps(upload.client)
+		cumulativeMbps('server', upload.server) ??
+		cumulativeMbps('client', upload.client)
 	if (returnCode !== 0 || finalDownload === null || finalUpload === null) {
 		throw new Error('NDT7 test did not complete')
 	}
@@ -297,52 +411,124 @@ async function cfLatencyMs(
 	return samples[Math.floor(samples.length / 2)]
 }
 
-async function cfDownloadMbps(
-	fetchImpl: typeof fetch,
-	now: () => number
-): Promise<number> {
-	let bytes = 25_000_000
-	let start = now()
-	let response = await fetchImpl(`${CF_BASE}/__down?bytes=${bytes}`)
-	const first = await response.arrayBuffer()
-	let elapsedMs = now() - start
-	// A sub-second download says nothing about the link; go bigger.
-	if (elapsedMs < 1500) {
-		bytes = 100_000_000
-		start = now()
-		response = await fetchImpl(`${CF_BASE}/__down?bytes=${bytes}`)
-		const second = await response.arrayBuffer()
-		elapsedMs = now() - start
-		return (second.byteLength * 8) / (elapsedMs / 1000) / 1e6
-	}
-	return (first.byteLength * 8) / (elapsedMs / 1000) / 1e6
+/** Live progress at most this often — the gauge re-renders per report,
+ * so chunk arrivals faster than this are coalesced. */
+const CF_PROGRESS_MIN_MS = 100
+
+interface CfTransfer {
+	bytesTransferred: number
+	elapsedMs: number
 }
 
+/** One download: stream the body chunk by chunk and report live
+ * throughput as the bytes arrive, so the needle moves during the
+ * download instead of freezing until the whole body is buffered.
+ * Falls back to a single buffered read when the response has no
+ * stream (older browsers). */
+async function cfDownloadOnce(
+	fetchImpl: typeof fetch,
+	now: () => number,
+	bytes: number,
+	onProgress: (progress: TestProgress) => void
+): Promise<CfTransfer> {
+	const response = await fetchImpl(`${CF_BASE}/__down?bytes=${bytes}`)
+	const start = now()
+	let lastReport = start
+	const report = (received: number, at: number) => {
+		const elapsedMs = at - start
+		if (elapsedMs <= 0) {
+			return
+		}
+		const currentMbps = (received * 8) / (elapsedMs / 1000) / 1e6
+		onProgress({
+			phase: 'download',
+			currentMbps,
+			downloadMbps: currentMbps,
+			uploadMbps: null,
+		})
+	}
+	const reader = response.body?.getReader?.()
+	if (!reader) {
+		const buf = await response.arrayBuffer()
+		return { bytesTransferred: buf.byteLength, elapsedMs: now() - start }
+	}
+	let received = 0
+	for (;;) {
+		const { done, value } = await reader.read()
+		if (done) {
+			break
+		}
+		received += value.byteLength
+		const at = now()
+		if (at - lastReport >= CF_PROGRESS_MIN_MS) {
+			lastReport = at
+			report(received, at)
+		}
+	}
+	return { bytesTransferred: received, elapsedMs: now() - start }
+}
+
+async function cfDownloadMbps(
+	fetchImpl: typeof fetch,
+	now: () => number,
+	onProgress: (progress: TestProgress) => void
+): Promise<number> {
+	// A sub-second download says nothing about the link; go bigger.
+	for (const bytes of [25_000_000, 100_000_000]) {
+		const { bytesTransferred, elapsedMs } = await cfDownloadOnce(
+			fetchImpl,
+			now,
+			bytes,
+			onProgress
+		)
+		if (elapsedMs >= 1500 || bytes === 100_000_000) {
+			return (bytesTransferred * 8) / (elapsedMs / 1000) / 1e6
+		}
+	}
+	throw new Error('unreachable')
+}
+
+/** Upload in chunks and report live throughput after each one.
+ * fetch has no upload-progress events, so the chunks themselves are
+ * the progress signal: each finished chunk is a real measurement of
+ * real bytes over real time, never an animated guess. Same sizing as
+ * before — 10 MB, escalated to 25 MB total when the link is fast. */
 async function cfUploadMbps(
 	fetchImpl: typeof fetch,
-	now: () => number
+	now: () => number,
+	onProgress: (progress: TestProgress) => void
 ): Promise<number> {
-	let bytes = 10_000_000
-	let payload = new Uint8Array(bytes)
-	let start = now()
-	let response = await fetchImpl(`${CF_BASE}/__up`, {
-		method: 'POST',
-		body: payload as unknown as BodyInit,
-	})
-	await response.arrayBuffer()
-	let elapsedMs = now() - start
-	if (elapsedMs < 1500) {
-		bytes = 25_000_000
-		payload = new Uint8Array(bytes)
-		start = now()
-		response = await fetchImpl(`${CF_BASE}/__up`, {
+	const start = now()
+	let sent = 0
+	let lastAt = start
+	const postChunk = async (bytes: number) => {
+		const response = await fetchImpl(`${CF_BASE}/__up`, {
 			method: 'POST',
-			body: payload as unknown as BodyInit,
+			body: new Uint8Array(bytes) as unknown as BodyInit,
 		})
 		await response.arrayBuffer()
-		elapsedMs = now() - start
+		sent += bytes
+		lastAt = now()
+		const elapsedMs = lastAt - start
+		if (elapsedMs > 0) {
+			const currentMbps = (sent * 8) / (elapsedMs / 1000) / 1e6
+			onProgress({
+				phase: 'upload',
+				currentMbps,
+				downloadMbps: null,
+				uploadMbps: currentMbps,
+			})
+		}
 	}
-	return (bytes * 8) / (elapsedMs / 1000) / 1e6
+	for (let i = 0; i < 5; i++) {
+		await postChunk(2_000_000)
+	}
+	if (lastAt - start < 1500) {
+		for (let i = 0; i < 3; i++) {
+			await postChunk(5_000_000)
+		}
+	}
+	return (sent * 8) / ((lastAt - start) / 1000) / 1e6
 }
 
 async function runCloudflare(
@@ -365,20 +551,8 @@ async function runCloudflare(
 		// No datacenter label; the test still runs.
 	}
 	const latencyMs = await cfLatencyMs(fetchImpl, now)
-	onProgress({
-		phase: 'download',
-		currentMbps: null,
-		downloadMbps: null,
-		uploadMbps: null,
-	})
-	const downloadMbps = await cfDownloadMbps(fetchImpl, now)
-	onProgress({
-		phase: 'upload',
-		currentMbps: downloadMbps,
-		downloadMbps,
-		uploadMbps: null,
-	})
-	const uploadMbps = await cfUploadMbps(fetchImpl, now)
+	const downloadMbps = await cfDownloadMbps(fetchImpl, now, onProgress)
+	const uploadMbps = await cfUploadMbps(fetchImpl, now, onProgress)
 	const locationLabel = datacenter ? `Cloudflare ${datacenter}` : 'Cloudflare'
 	return {
 		downloadMbps,
