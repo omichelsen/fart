@@ -1,5 +1,5 @@
 import { h } from 'preact'
-import { useCallback, useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { hasConsented, setConsented as persistConsent } from './consent'
 import { formatMbps, formatMs, formatRunDate } from './format'
 import { Gauge } from './gauge'
@@ -28,12 +28,43 @@ export function App() {
 	const [error, setError] = useState<string | null>(null)
 	const [runs, setRuns] = useState<RunRecord[]>([])
 	const [historyFailed, setHistoryFailed] = useState(false)
+	/** Clear-history confirmation: first tap arms, second tap clears.
+	 * Armed state expires on its own and when the user taps elsewhere,
+	 * so a stray tap can never wipe history. No confirm() dialog. */
+	const [clearArmed, setClearArmed] = useState(false)
+	const clearArmTimerRef = useRef<number | null>(null)
+	const clearButtonRef = useRef<HTMLButtonElement | null>(null)
 
 	useEffect(() => {
 		listRuns()
 			.then(setRuns)
 			.catch(() => setHistoryFailed(true))
 	}, [])
+
+	useEffect(() => {
+		if (!clearArmed) {
+			return
+		}
+		clearArmTimerRef.current = window.setTimeout(() => {
+			setClearArmed(false)
+		}, 4000)
+		const disarmOnOutsideTap = (event: PointerEvent) => {
+			if (
+				clearButtonRef.current &&
+				!clearButtonRef.current.contains(event.target as Node)
+			) {
+				setClearArmed(false)
+			}
+		}
+		document.addEventListener('pointerdown', disarmOnOutsideTap)
+		return () => {
+			if (clearArmTimerRef.current !== null) {
+				window.clearTimeout(clearArmTimerRef.current)
+				clearArmTimerRef.current = null
+			}
+			document.removeEventListener('pointerdown', disarmOnOutsideTap)
+		}
+	}, [clearArmed])
 
 	const startTest = useCallback(async () => {
 		if (running) {
@@ -91,13 +122,18 @@ export function App() {
 	}, [startTest])
 
 	const handleClearHistory = useCallback(async () => {
+		if (!clearArmed) {
+			setClearArmed(true)
+			return
+		}
+		setClearArmed(false)
 		try {
 			await clearHistory()
 			setRuns([])
 		} catch {
 			setHistoryFailed(true)
 		}
-	}, [])
+	}, [clearArmed])
 
 	const groups = groupRuns(runs)
 
@@ -205,10 +241,11 @@ export function App() {
 				{runs.length > 0 && (
 					<button
 						type="button"
-						class="button button-ghost history-clear"
+						ref={clearButtonRef}
+						class={`button button-ghost history-clear${clearArmed ? ' armed' : ''}`}
 						onClick={handleClearHistory}
 					>
-						Clear history
+						{clearArmed ? 'Tap again to clear' : 'Clear history'}
 					</button>
 				)}
 			</section>

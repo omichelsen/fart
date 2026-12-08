@@ -1,9 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import {
+	act,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from '@testing-library/preact'
 import { h } from 'preact'
 import { App } from './app'
 import { hasConsented } from './consent'
 import { getPosition } from './location'
 import { reverseGeocode } from './geocode'
+import { clearHistory, listRuns, type RunRecord } from './history'
 import type { SpeedResult } from './speedtest'
 
 vi.mock('./history', async (importOriginal) => {
@@ -100,5 +107,72 @@ describe('history location', () => {
 			).toBeInTheDocument()
 		})
 		expect(screen.getByText(/nearest server/i)).toBeInTheDocument()
+	})
+})
+
+describe('clear history confirmation', () => {
+	const savedRun: RunRecord = {
+		...fakeResult,
+		id: 'run-1',
+	}
+
+	beforeEach(() => {
+		vi.mocked(listRuns).mockResolvedValue([savedRun])
+	})
+
+	afterEach(() => {
+		vi.useRealTimers()
+	})
+
+	it('arms on the first tap and only clears on the second', async () => {
+		render(<App />)
+		const button = await screen.findByRole('button', {
+			name: /clear history/i,
+		})
+		fireEvent.click(button)
+		expect(
+			screen.getByRole('button', { name: /tap again to clear/i })
+		).toBeInTheDocument()
+		expect(clearHistory).not.toHaveBeenCalled()
+		fireEvent.click(screen.getByRole('button', { name: /tap again to clear/i }))
+		await waitFor(() => {
+			expect(clearHistory).toHaveBeenCalledTimes(1)
+		})
+		expect(screen.queryByRole('button', { name: /clear history/i })).toBeNull()
+	})
+
+	it('disarms when tapping elsewhere', async () => {
+		render(<App />)
+		const button = await screen.findByRole('button', {
+			name: /clear history/i,
+		})
+		fireEvent.click(button)
+		expect(
+			screen.getByRole('button', { name: /tap again to clear/i })
+		).toBeInTheDocument()
+		fireEvent.pointerDown(document.body)
+		expect(
+			screen.getByRole('button', { name: /clear history/i })
+		).toBeInTheDocument()
+		expect(clearHistory).not.toHaveBeenCalled()
+	})
+
+	it('disarms by itself after a few seconds', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true })
+		render(<App />)
+		const button = await screen.findByRole('button', {
+			name: /clear history/i,
+		})
+		fireEvent.click(button)
+		expect(
+			screen.getByRole('button', { name: /tap again to clear/i })
+		).toBeInTheDocument()
+		act(() => {
+			vi.advanceTimersByTime(5000)
+		})
+		expect(
+			screen.getByRole('button', { name: /clear history/i })
+		).toBeInTheDocument()
+		expect(clearHistory).not.toHaveBeenCalled()
 	})
 })

@@ -279,3 +279,8 @@ body {
 .history-clear {
 	margin-top: 4px;
 }
+
+.history-clear.armed {
+	color: var(--danger);
+	border-color: var(--danger);
+}
