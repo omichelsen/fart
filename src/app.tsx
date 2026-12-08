@@ -91,11 +91,6 @@ export function App() {
 
 	return (
 		<main class="app">
-			<header class="app-header">
-				<h1>Fart</h1>
-				<p>Internet speed test — Danish for speed. No login, no account.</p>
-			</header>
-
 			<Gauge
 				valueMbps={result ? result.downloadMbps : liveMbps}
 				phase={phase}
