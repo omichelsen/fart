@@ -218,6 +218,11 @@ body {
 	font-variant-numeric: tabular-nums;
 }
 
+/* The idle em dash at 64px bold is a heavy bar; mute it. */
+.readout-idle {
+	color: var(--muted);
+}
+
 .readout-unit {
 	color: var(--muted);
 	font-size: 20px;

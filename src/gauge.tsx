@@ -150,7 +150,9 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 	)
 
 	const angle = displayed === null ? ARC_START : gaugeAngle(displayed)
-	const needle = polar(cx, cy, radius - 28, angle)
+	// The needle stops short of the tick labels (at radius - 32) so
+	// its tip never crosses the number it's pointing at.
+	const needle = polar(cx, cy, radius - 46, angle)
 	const shownValue = displayed === null ? '—' : formatMbps(displayed)
 
 	return (
@@ -249,7 +251,15 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 			 * gauge. */}
 			<div class="readout">
 				<div>
-					<span class="readout-number">{shownValue}</span>
+					<span
+						class={
+							displayed === null
+								? 'readout-number readout-idle'
+								: 'readout-number'
+						}
+					>
+						{shownValue}
+					</span>
 					<span class="readout-unit">Mbps</span>
 				</div>
 				<div class="readout-phase">
