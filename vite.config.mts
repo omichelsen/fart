@@ -21,7 +21,9 @@ const ndt7Workers = ['ndt7-download-worker.js', 'ndt7-upload-worker.js'].map(
 export default defineConfig({
 	plugins: [
 		VitePWA({
-			injectRegister: 'auto',
+			// src/offline.ts registers the worker itself (with update
+			// polling on tab-visible, like regex-mobile).
+			injectRegister: false,
 			manifestFilename: 'manifest.webmanifest',
 			manifest: {
 				name: 'Fart — internet speed test',

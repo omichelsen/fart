@@ -68,6 +68,16 @@ working rules live here.
   showing on a short screen the gauge rides above centre instead
   of the lower zone collapsing under its content.
 
+## Service worker updates
+
+- `src/offline.ts` registers the worker itself
+  (`injectRegister: false`) and polls `registration.update()`
+  hourly and on `visibilitychange` to visible, reloading when a
+  new worker installs over an old one — the regex-mobile setup
+  (PR #599 there). Without the polling, a deployed build sits
+  undetected while the app stays open or installed, since the
+  browser only checks on navigation / every 24 h.
+
 ## History
 
 - IndexedDB (`fart` db, `runs` store), plain API, no wrapper
