@@ -27,6 +27,21 @@ export function App() {
 	const [error, setError] = useState<string | null>(null)
 	const [runs, setRuns] = useState<RunRecord[]>([])
 	const [historyFailed, setHistoryFailed] = useState(false)
+	/** Offline is a state of its own, not an error: with no
+	 * connection there is nothing to test, so the gauge disables
+	 * and says so instead of failing with a fetch error. */
+	const [online, setOnline] = useState(navigator.onLine)
+
+	useEffect(() => {
+		const goOnline = () => setOnline(true)
+		const goOffline = () => setOnline(false)
+		window.addEventListener('online', goOnline)
+		window.addEventListener('offline', goOffline)
+		return () => {
+			window.removeEventListener('online', goOnline)
+			window.removeEventListener('offline', goOffline)
+		}
+	}, [])
 	/** Clear-history confirmation: first tap arms, second tap clears.
 	 * Armed state expires on its own and when the user taps elsewhere,
 	 * so a stray tap can never wipe history. No confirm() dialog. */
@@ -66,7 +81,7 @@ export function App() {
 	}, [clearArmed])
 
 	const startTest = useCallback(async () => {
-		if (running) {
+		if (running || !navigator.onLine) {
 			return
 		}
 		setRunning(true)
@@ -103,11 +118,17 @@ export function App() {
 				setHistoryFailed(true)
 			}
 		} catch (err) {
-			setError(
-				err instanceof Error
-					? err.message
-					: 'The test failed. Check your connection and try again.'
-			)
+			// A dropped connection mid-test lands in the offline
+			// state above; an error box on top of it would just
+			// repeat the same news in worse words ("Load failed").
+			if (navigator.onLine) {
+				const message = err instanceof Error ? err.message : ''
+				setError(
+					/load failed|failed to fetch|network/i.test(message)
+						? "Couldn't reach the test servers. Check your connection and try again."
+						: message || 'The test failed. Check your connection and try again.'
+				)
+			}
 		} finally {
 			setRunning(false)
 			setPhase(null)
@@ -223,6 +244,7 @@ export function App() {
 						valueMbps={result ? result.downloadMbps : liveMbps}
 						phase={phase}
 						running={running}
+						offline={!online}
 						onStart={startTest}
 					/>
 

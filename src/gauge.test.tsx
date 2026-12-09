@@ -68,6 +68,24 @@ describe('Gauge', () => {
 		expect(screen.getByText('Tap to start')).toBeInTheDocument()
 	})
 
+	it('shows a proper offline state instead of inviting a tap', () => {
+		const onStart = vi.fn()
+		render(
+			<Gauge
+				valueMbps={null}
+				phase={null}
+				running={false}
+				offline
+				onStart={onStart}
+			/>
+		)
+		expect(
+			screen.getByText("You're offline — no connection to test")
+		).toBeInTheDocument()
+		const button = screen.getByRole('button', { name: /offline/i })
+		expect(button).toBeDisabled()
+	})
+
 	it('shows tick numbers around the dial, 1k at the top end', () => {
 		const { container } = render(
 			<Gauge valueMbps={null} phase={null} running={false} onStart={() => {}} />

@@ -163,6 +163,12 @@ body {
 	cursor: progress;
 }
 
+/* Offline: the whole dial dims — there is nothing to test. */
+.gauge-offline:disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+
 .gauge {
 	/* 340px cap, never closer than 26px to the screen edge — the
 	 * extra width over the old 320px gives the centre number room. */

@@ -82,10 +82,19 @@ interface GaugeProps {
 	valueMbps: number | null
 	phase: TestPhase | null
 	running: boolean
+	/** No connection: the dial dims, the button disables, and the
+	 * readout says there is nothing to test. */
+	offline?: boolean
 	onStart: () => void
 }
 
-export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
+export function Gauge({
+	valueMbps,
+	phase,
+	running,
+	offline = false,
+	onStart,
+}: GaugeProps) {
 	const cx = 160
 	const cy = 160
 	const radius = 120
@@ -159,11 +168,15 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 		<Fragment>
 			<button
 				type="button"
-				class="gauge-button"
+				class={offline ? 'gauge-button gauge-offline' : 'gauge-button'}
 				onClick={onStart}
-				disabled={running}
+				disabled={running || offline}
 				aria-label={
-					running ? 'Speed test running' : 'Start speed test — tap the gauge'
+					offline
+						? 'Offline — no connection to test'
+						: running
+							? 'Speed test running'
+							: 'Start speed test — tap the gauge'
 				}
 			>
 				<svg
@@ -263,7 +276,11 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 					<span class="readout-unit">Mbps</span>
 				</div>
 				<div class="readout-phase">
-					{running && phase ? PHASE_LABEL[phase] : 'Tap to start'}
+					{offline
+						? "You're offline — no connection to test"
+						: running && phase
+							? PHASE_LABEL[phase]
+							: 'Tap to start'}
 				</div>
 			</div>
 		</Fragment>

@@ -203,3 +203,35 @@ describe('history pager', () => {
 		).toHaveAttribute('aria-current', 'false')
 	})
 })
+
+describe('offline state', () => {
+	const setOnLine = (value: boolean) => {
+		Object.defineProperty(window.navigator, 'onLine', {
+			value,
+			configurable: true,
+		})
+	}
+
+	afterEach(() => {
+		setOnLine(true)
+	})
+
+	it('says there is no connection to test, and recovers when back online', async () => {
+		setOnLine(false)
+		render(<App />)
+		expect(
+			screen.getByText("You're offline — no connection to test")
+		).toBeInTheDocument()
+		expect(screen.getByRole('button', { name: /offline/i })).toBeDisabled()
+		expect(screen.queryByRole('alert')).toBeNull()
+
+		setOnLine(true)
+		await act(async () => {
+			window.dispatchEvent(new Event('online'))
+		})
+		expect(screen.getByText('Tap to start')).toBeInTheDocument()
+		expect(
+			screen.getByRole('button', { name: /start speed test/i })
+		).toBeEnabled()
+	})
+})
