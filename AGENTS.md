@@ -5,9 +5,10 @@ working rules live here.
 
 ## Branches and deploys
 
-- All work lands directly on `next`. Nothing merges to `master`
-  without Ole's explicit word — `master` is production, a merge is
-  a deploy. Vercel project `fart`, production branch `master`.
+- Work lands directly on `master` — Ole dropped the `next`
+  branch for this app 2026-12-08; a push to `master` is a
+  production deploy, so verify before pushing. Vercel project
+  `fart`, production branch `master`.
 - Vercel, not Netlify (Ole is done with Netlify rate limits).
 
 ## Measurement
