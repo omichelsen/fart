@@ -2,6 +2,7 @@ import { h } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import { formatMbps, formatMs, formatRunDate } from './format'
 import { Gauge } from './gauge'
+import { InstallBanner } from './install-banner'
 import { reverseGeocode } from './geocode'
 import { pageIndexFromScroll, pageOffset } from './pager'
 import {
@@ -229,6 +230,7 @@ export function App() {
 
 	return (
 		<main class="app">
+			<InstallBanner hidden={pagerPage !== 0} />
 			<div
 				class="pager"
 				ref={pagerRef}
