@@ -244,6 +244,40 @@ body {
 	grid-template-columns: 1fr 1fr 1fr;
 	gap: 12px;
 	text-align: center;
+	--panel-pad: 16px;
+	overflow: hidden;
+	/* Slides in and pushes the readout up gradually instead of the
+	 * layout jumping in one frame. Height (not just transform) is
+	 * animated so the push itself is part of the motion; the
+	 * negative starting margin cancels the flex gap that appears
+	 * with the panel, so there is no initial 20px jump. */
+	animation: panel-in 500ms ease-out;
+}
+
+@keyframes panel-in {
+	from {
+		max-height: 0;
+		margin-top: -20px;
+		padding-top: 0;
+		padding-bottom: 0;
+		opacity: 0;
+		transform: translateY(16px);
+	}
+	to {
+		max-height: 200px;
+		margin-top: 0;
+		padding-top: var(--panel-pad);
+		padding-bottom: var(--panel-pad);
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.results,
+	.error {
+		animation: none;
+	}
 }
 
 .results .metric .value {
@@ -283,6 +317,9 @@ body {
 	background: #2a1416;
 	color: var(--danger);
 	margin: 0;
+	--panel-pad: 14px;
+	overflow: hidden;
+	animation: panel-in 500ms ease-out;
 }
 
 .button {
