@@ -56,6 +56,9 @@ describe('Gauge', () => {
 		)
 		expect(screen.getByRole('button')).toBeDisabled()
 		expect(screen.getByText('Download')).toBeInTheDocument()
+		// The current speed reads out below the dial.
+		expect(screen.getByText('42.3')).toBeInTheDocument()
+		expect(screen.getByText('Mbps')).toBeInTheDocument()
 	})
 
 	it('invites a tap when idle with no value', () => {

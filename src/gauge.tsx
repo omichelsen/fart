@@ -10,7 +10,7 @@
  * (gaugeAngle) so it stays unit-testable.
  */
 
-import { h } from 'preact'
+import { Fragment, h } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { formatMbps } from './format'
 import type { TestPhase } from './speedtest'
@@ -154,102 +154,108 @@ export function Gauge({ valueMbps, phase, running, onStart }: GaugeProps) {
 	const shownValue = displayed === null ? '—' : formatMbps(displayed)
 
 	return (
-		<button
-			type="button"
-			class="gauge-button"
-			onClick={onStart}
-			disabled={running}
-			aria-label={
-				running ? 'Speed test running' : 'Start speed test — tap the gauge'
-			}
-		>
-			<svg
-				class="gauge"
-				viewBox="0 0 320 320"
-				role="img"
+		<Fragment>
+			<button
+				type="button"
+				class="gauge-button"
+				onClick={onStart}
+				disabled={running}
 				aria-label={
-					valueMbps === null
-						? 'Speed gauge, no test yet'
-						: `Speed gauge, ${formatMbps(valueMbps)} megabits per second`
+					running ? 'Speed test running' : 'Start speed test — tap the gauge'
 				}
 			>
-				<defs>
-					<linearGradient
-						id="gauge-gradient-download"
-						gradientUnits="userSpaceOnUse"
-						x1="56"
-						y1="220"
-						x2="264"
-						y2="220"
-					>
-						<stop offset="0%" stop-color="#38bdf8" />
-						<stop offset="50%" stop-color="#2dd4bf" />
-						<stop offset="100%" stop-color="#4ade80" />
-					</linearGradient>
-					<linearGradient
-						id="gauge-gradient-upload"
-						gradientUnits="userSpaceOnUse"
-						x1="56"
-						y1="220"
-						x2="264"
-						y2="220"
-					>
-						<stop offset="0%" stop-color="#f59e0b" />
-						<stop offset="50%" stop-color="#f97316" />
-						<stop offset="100%" stop-color="#ef4444" />
-					</linearGradient>
-				</defs>
-				<path
-					d={arcPath(cx, cy, radius, ARC_START, ARC_START + ARC_SWEEP)}
-					class="gauge-track"
-					fill="none"
-				/>
-				{GAUGE_TICKS.map((tick) => {
-					const pos = polar(cx, cy, radius - 32, gaugeAngle(tick))
-					const passed = displayed !== null && tick <= displayed
-					return (
-						<text
-							key={tick}
-							x={pos.x}
-							y={pos.y}
-							text-anchor="middle"
-							dominant-baseline="central"
-							class={passed ? 'gauge-tick gauge-tick-passed' : 'gauge-tick'}
+				<svg
+					class="gauge"
+					viewBox="0 0 320 320"
+					role="img"
+					aria-label={
+						valueMbps === null
+							? 'Speed gauge, no test yet'
+							: `Speed gauge, ${formatMbps(valueMbps)} megabits per second`
+					}
+				>
+					<defs>
+						<linearGradient
+							id="gauge-gradient-download"
+							gradientUnits="userSpaceOnUse"
+							x1="56"
+							y1="220"
+							x2="264"
+							y2="220"
 						>
-							{gaugeTickLabel(tick)}
-						</text>
-					)
-				})}
-				{displayed !== null && (
+							<stop offset="0%" stop-color="#38bdf8" />
+							<stop offset="50%" stop-color="#2dd4bf" />
+							<stop offset="100%" stop-color="#4ade80" />
+						</linearGradient>
+						<linearGradient
+							id="gauge-gradient-upload"
+							gradientUnits="userSpaceOnUse"
+							x1="56"
+							y1="220"
+							x2="264"
+							y2="220"
+						>
+							<stop offset="0%" stop-color="#f59e0b" />
+							<stop offset="50%" stop-color="#f97316" />
+							<stop offset="100%" stop-color="#ef4444" />
+						</linearGradient>
+					</defs>
 					<path
-						d={arcPath(cx, cy, radius, ARC_START, angle)}
-						class="gauge-value"
-						stroke={
-							phase === 'upload'
-								? 'url(#gauge-gradient-upload)'
-								: 'url(#gauge-gradient-download)'
-						}
+						d={arcPath(cx, cy, radius, ARC_START, ARC_START + ARC_SWEEP)}
+						class="gauge-track"
 						fill="none"
 					/>
-				)}
-				<line
-					x1={cx}
-					y1={cy}
-					x2={needle.x}
-					y2={needle.y}
-					class="gauge-needle"
-				/>
-				<circle cx={cx} cy={cy} r="10" class="gauge-hub" />
-				<text x={cx} y={cy - 34} text-anchor="middle" class="gauge-number">
-					{shownValue}
-				</text>
-				<text x={cx} y={cy - 12} text-anchor="middle" class="gauge-unit">
-					Mbps
-				</text>
-				<text x={cx} y={cy + 62} text-anchor="middle" class="gauge-phase">
+					{GAUGE_TICKS.map((tick) => {
+						const pos = polar(cx, cy, radius - 32, gaugeAngle(tick))
+						const passed = displayed !== null && tick <= displayed
+						return (
+							<text
+								key={tick}
+								x={pos.x}
+								y={pos.y}
+								text-anchor="middle"
+								dominant-baseline="central"
+								class={passed ? 'gauge-tick gauge-tick-passed' : 'gauge-tick'}
+							>
+								{gaugeTickLabel(tick)}
+							</text>
+						)
+					})}
+					{displayed !== null && (
+						<path
+							d={arcPath(cx, cy, radius, ARC_START, angle)}
+							class="gauge-value"
+							stroke={
+								phase === 'upload'
+									? 'url(#gauge-gradient-upload)'
+									: 'url(#gauge-gradient-download)'
+							}
+							fill="none"
+						/>
+					)}
+					<line
+						x1={cx}
+						y1={cy}
+						x2={needle.x}
+						y2={needle.y}
+						class="gauge-needle"
+					/>
+					<circle cx={cx} cy={cy} r="10" class="gauge-hub" />
+				</svg>
+			</button>
+			{/* The readout lives below the dial, not in its centre —
+			 * the needle sweeping across the number made it hard to
+			 * read, and there is plenty of empty space under the
+			 * gauge. */}
+			<div class="readout">
+				<div>
+					<span class="readout-number">{shownValue}</span>
+					<span class="readout-unit">Mbps</span>
+				</div>
+				<div class="readout-phase">
 					{running && phase ? PHASE_LABEL[phase] : 'Tap to start'}
-				</text>
-			</svg>
-		</button>
+				</div>
+			</div>
+		</Fragment>
 	)
 }
