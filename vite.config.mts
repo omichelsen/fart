@@ -63,6 +63,9 @@ export default defineConfig({
 				cleanupOutdatedCaches: true,
 				clientsClaim: true,
 				globPatterns: ['**/*.{html,js,css,png,webmanifest}'],
+				// iOS fetches the launch image at install time; the
+				// dozen splash PNGs don't belong in the precache.
+				globIgnores: ['splash/**'],
 				navigateFallback: '/index.html',
 				skipWaiting: true,
 			},
